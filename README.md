@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# StudySpot
 
-## Getting Started
+AGÜ Rektörlük Kütüphanesi için QR tabanlı koltuk rezervasyonu. Next.js 16 (App Router) + Supabase (Postgres, Auth, Realtime, pg_cron).
 
-First, run the development server:
+## Çalıştırma
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
+pnpm exec supabase start      # Docker'da yerel Supabase (Studio: http://127.0.0.1:54323)
+cp .env.example .env.local    # PUBLISHABLE_KEY değerini `supabase status` çıktısından al
+pnpm dev                      # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Şema değişince: `pnpm exec supabase db reset` (migration'ları baştan uygular) ve
+`pnpm exec supabase gen types typescript --local > src/lib/database.types.ts`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Kural testleri (transaction içinde çalışır, geri alır):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/flows.sql
+```
 
-## Learn More
+## Sayfalar
 
-To learn more about Next.js, take a look at the following resources:
+| Yol | Açıklama |
+|---|---|
+| `/` | 2D kat planı, canlı doluluk, koltuk paneli (`?seat=RL-21`) |
+| `/s/RL-21` | QR etiketinin açtığı mobil koltuk ekranı |
+| `/login` | E-posta + şifre ile giriş / kayıt (Supabase Auth) |
+| `/me` | Rezervasyon geçmişi (giriş gerekli) |
+| `/qr` | Yazdırılabilir QR etiketleri (giriş gerekli) |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Kurallar (veritabanında, `supabase/migrations`)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Süre 30–180 dk (15 dk adım); uzatma 15/30/60 dk, şu andan itibaren en fazla 3 saat.
+- Kullanıcı başına ve koltuk başına tek aktif rezervasyon (partial unique index).
+- Pilot: yalnızca Masa M-03'ün 21–24 numaralı koltukları aktif (`seats.is_active`); diğerleri planda bağlam olarak çizilir.
+- Başkasının koltuğu için bildirim (`report_seat`): **boş görünüyor**, **gürültü**, **diğer** (not ile).
+  - İlk “boş” bildirimi → sahibine 30 dk “Buradayım” süresi; yanıt yoksa koltuk boşalır.
+  - Süre içinde *farklı* bir kullanıcı da “boş” derse koltuk hemen boşalır.
+  - Her iki durumda sahibine 60 dk yeni rezervasyon beklemesi.
+  - Gürültü/diğer koltuğu boşaltmaz; sahibine anonim uyarı olarak gösterilir.
+  - Bir kullanıcı aynı rezervasyonu aynı türle bir kez bildirebilir.
+- Tüm yazmalar `SECURITY DEFINER` RPC'lerle; RLS ile herkes yalnızca kendi rezervasyonlarını görür.
+- `seat_status` tablosu Realtime ile yayınlanır; `pg_cron` her dakika süresi dolanları kapatır.
