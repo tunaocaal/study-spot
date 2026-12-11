@@ -41,6 +41,12 @@ export const LIBRARY = {
 /** Pilot feedback survey, offered after a user releases their seat. */
 export const SURVEY_URL = "https://forms.gle/Q1n99y6CxXuYbqmv7";
 
+/** Only AGÜ accounts may sign in: exactly username@agu.edu.tr. Mirrors public.is_allowed_email(). */
+export const EMAIL_DOMAIN = "agu.edu.tr";
+export function isAllowedEmail(email: string) {
+  return /^[^@\s]+@agu\.edu\.tr$/i.test(email.trim());
+}
+
 export const DURATIONS = [30, 45, 60, 90, 120, 150, 180] as const;
 export const EXTENSIONS = [15, 30, 60] as const;
 export const REPORT_GRACE_MIN = 30;
@@ -154,6 +160,8 @@ type RpcError = { message: string; details?: string | null; hint?: string | null
 export function describeError(error: RpcError): string {
   if (!error) return "Something went wrong.";
   switch (error.message) {
+    case "EMAIL_DOMAIN_NOT_ALLOWED":
+      return `Only @${EMAIL_DOMAIN} accounts can use StudySpot.`;
     case "NOT_AUTHENTICATED":
       return "Please sign in to do this.";
     case "INVALID_DURATION":

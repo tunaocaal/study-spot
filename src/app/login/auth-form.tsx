@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { safeNext } from "@/lib/redirect";
+import { EMAIL_DOMAIN, isAllowedEmail } from "@/lib/studyspot";
 
 type Mode = "signin" | "signup";
 
@@ -26,6 +27,11 @@ export function AuthForm() {
     const password = String(form.get("password") ?? "");
     const fullName = String(form.get("full_name") ?? "").trim();
     const supabase = getSupabaseBrowserClient();
+
+    if (!isAllowedEmail(email)) {
+      setError(`Use your AGÜ email address (username@${EMAIL_DOMAIN}).`);
+      return;
+    }
 
     setPending(true);
     setError(null);
@@ -53,7 +59,10 @@ export function AuthForm() {
             ? "An account with this email already exists. Try signing in."
             : error.code === "weak_password"
               ? "Password must be at least 6 characters."
-              : error.message,
+              : // The database rejects non-AGÜ addresses with a generic error.
+                (error.message.includes("EMAIL_DOMAIN_NOT_ALLOWED") || error.message.includes("Database error"))
+                ? `Use your AGÜ email address (username@${EMAIL_DOMAIN}).`
+                : error.message,
         );
         return;
       }
@@ -113,8 +122,16 @@ export function AuthForm() {
             <input name="full_name" required autoComplete="name" className="input" placeholder="Jane Doe" />
           </Field>
         )}
-        <Field label="Email">
-          <input name="email" type="email" required autoComplete="email" className="input" placeholder="name.surname@agu.edu.tr" />
+        <Field label="AGÜ email">
+          <input
+            name="email"
+            type="email"
+            required
+            autoComplete="email"
+            className="input"
+            placeholder={`username@${EMAIL_DOMAIN}`}
+          />
+          <span className="text-xs text-zinc-500">Only @{EMAIL_DOMAIN} addresses can sign in.</span>
         </Field>
         <Field label="Password">
           <input

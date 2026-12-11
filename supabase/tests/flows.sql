@@ -2,13 +2,13 @@
 -- psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/flows.sql
 begin;
 insert into auth.users (id, email, aud, role) values
-  ('00000000-0000-0000-0000-00000000000a', 'a@test.local', 'authenticated', 'authenticated'),
-  ('00000000-0000-0000-0000-00000000000b', 'b@test.local', 'authenticated', 'authenticated'),
-  ('00000000-0000-0000-0000-00000000000c', 'c@test.local', 'authenticated', 'authenticated'),
-  ('00000000-0000-0000-0000-00000000000d', 'd@test.local', 'authenticated', 'authenticated');
+  ('00000000-0000-0000-0000-00000000000a', 'a@agu.edu.tr', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-00000000000b', 'b@agu.edu.tr', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-00000000000c', 'c@agu.edu.tr', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-00000000000d', 'd@agu.edu.tr', 'authenticated', 'authenticated');
 
 create or replace function pg_temp.as_user(uid text) returns void language sql as $$
-  select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
+  select set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated', 'email', right(uid, 1) || '@agu.edu.tr')::text, true);
 $$;
 create or replace function pg_temp.expect_error(sql text, code text) returns void language plpgsql as $$
 begin
@@ -19,7 +19,18 @@ exception when others then
   raise notice 'ok: % -> %', sql, code;
 end $$;
 
+-- AGÜ-only accounts: exactly username@agu.edu.tr
+select pg_temp.expect_error($$insert into auth.users (id, email, aud, role) values (gen_random_uuid(), 'x@gmail.com', 'authenticated', 'authenticated')$$, 'EMAIL_DOMAIN_NOT_ALLOWED');
+select pg_temp.expect_error($$insert into auth.users (id, email, aud, role) values (gen_random_uuid(), 'x@agu.edu.tr.evil.com', 'authenticated', 'authenticated')$$, 'EMAIL_DOMAIN_NOT_ALLOWED');
+select pg_temp.expect_error($$insert into auth.users (id, email, aud, role) values (gen_random_uuid(), 'x@ogrenci.agu.edu.tr', 'authenticated', 'authenticated')$$, 'EMAIL_DOMAIN_NOT_ALLOWED');
+select pg_temp.expect_error($$insert into auth.users (id, email, aud, role) values (gen_random_uuid(), 'x@y@agu.edu.tr', 'authenticated', 'authenticated')$$, 'EMAIL_DOMAIN_NOT_ALLOWED');
+insert into auth.users (id, email, aud, role) values ('00000000-0000-0000-0000-00000000000e', 'E.Student@AGU.edu.tr', 'authenticated', 'authenticated');
+
 set local role authenticated;
+
+-- An account whose JWT email isn't AGÜ (e.g. created before the rule) can't act
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-00000000000e', 'role', 'authenticated', 'email', 'old@gmail.com')::text, true);
+select pg_temp.expect_error($$select reserve_seat('RL-21', 60)$$, 'EMAIL_DOMAIN_NOT_ALLOWED');
 
 -- A reserves RL-21 for 60 min
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
