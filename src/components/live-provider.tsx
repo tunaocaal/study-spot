@@ -16,6 +16,7 @@ import {
   describeError,
   effectiveState,
   type MyState,
+  type ReleasedReservation,
   type Seat,
   type SeatState,
   type SeatStatusRow,
@@ -33,6 +34,8 @@ type LiveContextValue = {
   user: User | null;
   authReady: boolean;
   me: MyState | null;
+  /** The user's reservations released by reports in the last 24 h (for notifications). */
+  releasedByReports: ReleasedReservation[];
   /** Runs a database function and refreshes state. `error` is a user-facing message. */
   act: (fn: string, args?: Record<string, unknown>) => Promise<{ error: string | null; data: unknown }>;
 };
@@ -57,6 +60,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [me, setMe] = useState<MyState | null>(null);
+  const [releasedByReports, setReleased] = useState<ReleasedReservation[]>([]);
   const userRef = useRef<User | null>(null);
 
   const loadFloor = useCallback(
@@ -75,10 +79,24 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const loadMe = useCallback(
     () =>
       userRef.current
-        ? supabase.rpc("get_my_state").then(({ data }) => {
-            if (data && userRef.current) setMe(data as unknown as MyState);
+        ? Promise.all([
+            supabase.rpc("get_my_state"),
+            supabase
+              .from("reservations")
+              .select("id, seat_id, ended_at, end_reason")
+              .in("end_reason", ["report_timeout", "reported_empty"])
+              .gt("ended_at", new Date(Date.now() - 24 * 3600_000).toISOString())
+              .order("ended_at", { ascending: false })
+              .limit(5),
+          ]).then(([state, released]) => {
+            if (!userRef.current) return;
+            if (state.data) setMe(state.data as unknown as MyState);
+            if (released.data) setReleased(released.data as ReleasedReservation[]);
           })
-        : Promise.resolve().then(() => setMe(null)),
+        : Promise.resolve().then(() => {
+            setMe(null);
+            setReleased([]);
+          }),
     [supabase],
   );
 
@@ -171,8 +189,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<LiveContextValue>(
-    () => ({ loading, live, seats, allSeats, statusOf, now, user, authReady, me, act }),
-    [loading, live, seats, allSeats, statusOf, now, user, authReady, me, act],
+    () => ({ loading, live, seats, allSeats, statusOf, now, user, authReady, me, releasedByReports, act }),
+    [loading, live, seats, allSeats, statusOf, now, user, authReady, me, releasedByReports, act],
   );
 
   return <LiveContext value={value}>{children}</LiveContext>;

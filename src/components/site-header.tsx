@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NotificationsBell } from "@/components/notifications-bell";
 import { UserMenu } from "@/components/user-menu";
 
 export function SiteHeader() {
@@ -9,7 +10,10 @@ export function SiteHeader() {
           <Logo />
           <span className="text-[15px] font-semibold tracking-tight">StudySpot</span>
         </Link>
-        <UserMenu />
+        <div className="flex items-center gap-2">
+          <NotificationsBell />
+          <UserMenu />
+        </div>
       </div>
     </header>
   );

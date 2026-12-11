@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @theme inline {
+  --animate-wiggle: wiggle 1s ease-in-out infinite;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -42,4 +43,14 @@ body {
   body {
     @apply bg-white;
   }
+}
+
+@keyframes wiggle {
+  0%, 60%, 100% { transform: rotate(0); }
+  10%, 30% { transform: rotate(-14deg); }
+  20%, 40% { transform: rotate(14deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-wiggle { animation: none; }
 }

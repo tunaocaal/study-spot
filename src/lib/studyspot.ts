@@ -16,6 +16,13 @@ export type MyReservation = {
 export type ReportKind = "empty" | "noise" | "other";
 export type SeatNotice = { kind: Exclude<ReportKind, "empty">; note: string | null; created_at: string };
 
+export type ReleasedReservation = {
+  id: string;
+  seat_id: string;
+  ended_at: string;
+  end_reason: "report_timeout" | "reported_empty";
+};
+
 export type CooldownReason = "report" | "recent";
 
 export type MyState = {
