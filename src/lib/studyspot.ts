@@ -31,6 +31,9 @@ export const LIBRARY = {
 };
 
 /** Reservation lengths offered in the UI (the database allows 30..180 in 15 min steps). */
+/** Pilot feedback survey, offered after a user releases their seat. */
+export const SURVEY_URL = "https://forms.gle/Q1n99y6CxXuYbqmv7";
+
 export const DURATIONS = [30, 45, 60, 90, 120, 150, 180] as const;
 export const EXTENSIONS = [15, 30, 60] as const;
 export const REPORT_GRACE_MIN = 30;

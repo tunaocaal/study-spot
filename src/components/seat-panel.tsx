@@ -5,7 +5,9 @@ import {
   Accessibility,
   AlertTriangle,
   CheckCircle2,
+  ClipboardList,
   Clock,
+  ExternalLink,
   Flag,
   Hand,
   Loader2,
@@ -27,6 +29,7 @@ import {
   COOLDOWN_MIN,
   REPORT_GRACE_MIN,
   RESERVE_GAP_MIN,
+  SURVEY_URL,
   cooldownText,
   formatClock,
   formatCountdown,
@@ -46,6 +49,7 @@ export function SeatPanel({ seat, onSelectSeat }: { seat: Seat; onSelectSeat?: (
   const pathname = usePathname();
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
+  const [showSurvey, setShowSurvey] = useState(false);
   const [duration, setDuration] = useState<number>(60);
 
   const { state, row } = statusOf(seat.id);
@@ -118,6 +122,8 @@ export function SeatPanel({ seat, onSelectSeat }: { seat: Seat; onSelectSeat?: (
         </div>
       </div>
 
+      {showSurvey && <SurveyCard onDismiss={() => setShowSurvey(false)} />}
+
       {notice && (
         <div
           role={notice.kind === "error" ? "alert" : "status"}
@@ -143,7 +149,13 @@ export function SeatPanel({ seat, onSelectSeat }: { seat: Seat; onSelectSeat?: (
           busy={busy}
           onConfirm={() => run("confirm", "confirm_presence", undefined, "Thanks! Your seat stays yours.")}
           onExtend={(m) => run(`extend-${m}`, "extend_reservation", { p_minutes: m }, `Extended by ${m} min.`)}
-          onRelease={() => run("release", "end_reservation", undefined, "Seat released. Happy studying!")}
+          onRelease={async () => {
+            if (await run("release", "end_reservation", undefined, "Seat released.")) {
+              // The survey card already says the seat was released.
+              setNotice(null);
+              setShowSurvey(true);
+            }
+          }}
         />
       ) : state === "available" ? (
         !authReady ? (
@@ -505,6 +517,33 @@ function ReportBox({
         </button>
       </div>
     </form>
+  );
+}
+
+function SurveyCard({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <div className="rounded-xl bg-indigo-600 p-4 text-white shadow-sm shadow-indigo-600/20">
+      <p className="flex items-center gap-2 font-semibold">
+        <ClipboardList className="size-4" /> Thanks for using StudySpot!
+      </p>
+      <p className="mt-1 text-sm text-indigo-100">
+        You’ve left your seat. Help us improve the pilot — the survey takes about a minute.
+      </p>
+      <div className="mt-3 flex gap-2">
+        <a
+          href={SURVEY_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={onDismiss}
+          className="btn flex-1 bg-white text-indigo-700 hover:bg-indigo-50"
+        >
+          Take the survey <ExternalLink className="size-4" />
+        </a>
+        <button type="button" onClick={onDismiss} className="btn text-indigo-100 hover:bg-indigo-500">
+          Not now
+        </button>
+      </div>
+    </div>
   );
 }
 
