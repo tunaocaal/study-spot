@@ -1,13 +1,13 @@
 "use client";
 
 import { clsx } from "clsx";
-import { Accessibility, ArrowRight, MousePointerClick, QrCode, Timer, X } from "lucide-react";
+import { Accessibility, ArrowRight, Maximize2, Minimize2, MousePointerClick, QrCode, Timer, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FloorPlan } from "@/components/floor-plan";
 import { useLive } from "@/components/live-provider";
 import { SeatPanel } from "@/components/seat-panel";
-import { LIBRARY, formatCountdown } from "@/lib/studyspot";
+import { LIBRARY, formatCountdown, type Seat } from "@/lib/studyspot";
 
 export function FloorApp() {
   const { seats, allSeats, statusOf, me, now, loading, live } = useLive();
@@ -16,6 +16,49 @@ export function FloorApp() {
   const searchParams = useSearchParams();
   const selectedId = searchParams.get("seat");
   const [showRoute, setShowRoute] = useState(false);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  const nativeFull = useRef(false);
+
+  const toggleFull = useCallback(async () => {
+    if (full) {
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+      nativeFull.current = false;
+      setFull(false);
+      return;
+    }
+    setFull(true);
+    // Real full screen where supported (not on iPhone Safari); otherwise the
+    // fixed overlay above still covers the whole page.
+    try {
+      await mapRef.current?.requestFullscreen?.();
+      nativeFull.current = Boolean(document.fullscreenElement);
+    } catch {
+      nativeFull.current = false;
+    }
+  }, [full]);
+
+  useEffect(() => {
+    if (!full) return;
+    const onFsChange = () => {
+      if (nativeFull.current && !document.fullscreenElement) {
+        nativeFull.current = false;
+        setFull(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !nativeFull.current) setFull(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("fullscreenchange", onFsChange);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [full]);
 
   const select = useCallback(
     (id: string | null) => {
@@ -41,15 +84,15 @@ export function FloorApp() {
           <div>
             <p className="text-sm font-medium text-indigo-600">{LIBRARY.campus}</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{LIBRARY.name}</h1>
-            <p className="mt-1 text-sm text-zinc-500">Pilot bölge: Masa M-03, 21–24 numaralı koltuklar</p>
+            <p className="mt-1 text-sm text-zinc-500">Pilot area: Table M-03, seats 21–24</p>
           </div>
           <LiveDot live={live} />
         </div>
 
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          <Stat label="Boş" value={counts.available} total={total} tone="emerald" loading={loading} />
-          <Stat label="Dolu" value={counts.occupied} total={total} tone="zinc" loading={loading} />
-          <Stat label="Bildirilen" value={counts.reported} total={total} tone="amber" loading={loading} />
+          <Stat label="Free" value={counts.available} total={total} tone="emerald" loading={loading} />
+          <Stat label="Occupied" value={counts.occupied} total={total} tone="zinc" loading={loading} />
+          <Stat label="Reported" value={counts.reported} total={total} tone="amber" loading={loading} />
         </div>
 
         {mine && selectedId !== mine.seat_id && (
@@ -65,12 +108,12 @@ export function FloorApp() {
             <span className="flex-1 text-sm">
               {mine.report_deadline ? (
                 <>
-                  <strong>{mine.seat_id}</strong> boş bildirildi — onaylamak için{" "}
+                  <strong>{mine.seat_id}</strong> was reported as empty — confirm within{" "}
                   <strong className="tabular-nums">{formatCountdown(mine.report_deadline, now)}</strong>
                 </>
               ) : (
                 <>
-                  Koltuğun <strong>{mine.seat_id}</strong> · kalan{" "}
+                  Your seat <strong>{mine.seat_id}</strong> · time left{" "}
                   <strong className="tabular-nums">{formatCountdown(mine.ends_at, now)}</strong>
                 </>
               )}
@@ -79,56 +122,88 @@ export function FloorApp() {
           </button>
         )}
 
-        <div className="card relative overflow-hidden p-3 sm:p-5">
-          {loading && <div className="absolute inset-0 z-10 animate-pulse bg-white/60" />}
-          <FloorPlan
-            seats={allSeats}
-            statusOf={statusOf}
-            selectedId={selectedId}
-            mySeatId={mine?.seat_id ?? null}
-            showRoute={showRoute}
-            onSelect={(id) => select(id === selectedId ? null : id)}
-          />
+        <div
+          ref={mapRef}
+          className={clsx(
+            full
+              ? "fixed inset-0 z-50 flex flex-col bg-zinc-50 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-6"
+              : "card relative overflow-hidden p-3 sm:p-5",
+          )}
+        >
+          {full && (
+            <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-semibold tracking-tight">{LIBRARY.name}</p>
+                <p className="text-xs text-zinc-500">
+                  {counts.available} free · {counts.occupied} occupied
+                  {counts.reported > 0 && ` · ${counts.reported} reported`}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <RouteToggle on={showRoute} onToggle={() => setShowRoute((v) => !v)} />
+                <span className="hidden sm:inline-flex">
+                  <LiveDot live={live} />
+                </span>
+                <button
+                  type="button"
+                  onClick={toggleFull}
+                  aria-label="Exit full screen"
+                  title="Exit full screen (Esc)"
+                  className="grid size-9 place-items-center rounded-xl bg-white text-zinc-600 ring-1 ring-zinc-200 transition hover:text-zinc-900"
+                >
+                  <Minimize2 className="size-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className={clsx("relative", full && "min-h-0 flex-1")}>
+            {loading && <div className="absolute inset-0 z-10 animate-pulse bg-white/60" />}
+            <FloorPlan
+              seats={allSeats}
+              statusOf={statusOf}
+              selectedId={selectedId}
+              mySeatId={mine?.seat_id ?? null}
+              showRoute={showRoute}
+              onSelect={(id) => select(id === selectedId ? null : id)}
+              fill={full}
+            />
+          </div>
+
+          {!full && (
+            <button
+              type="button"
+              onClick={toggleFull}
+              aria-label="Show map full screen"
+              title="Full screen"
+              className="absolute top-3 right-3 z-20 grid size-9 place-items-center rounded-xl bg-white/90 text-zinc-600 ring-1 ring-zinc-200 backdrop-blur transition hover:bg-white hover:text-zinc-900 sm:top-4 sm:right-4"
+            >
+              <Maximize2 className="size-4" />
+            </button>
+          )}
+
+          {full && selected && (
+            <SeatSheet seat={selected} onClose={() => select(null)} onSelectSeat={select} overlay />
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <ul className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-zinc-600">
-            <Legend swatch="bg-emerald-50 ring-emerald-400">Boş</Legend>
-            <Legend swatch="bg-zinc-200 ring-zinc-300">Dolu</Legend>
-            <Legend swatch="bg-amber-50 ring-amber-400">Boş bildirildi</Legend>
-            <Legend swatch="bg-indigo-600 ring-indigo-700">Senin koltuğun</Legend>
-            <Legend swatch="bg-amber-200 ring-amber-400">Masa üstü priz</Legend>
-            <Legend swatch="bg-zinc-50 ring-zinc-200">Pilot dışı</Legend>
+            <Legend swatch="bg-emerald-50 ring-emerald-400">Free</Legend>
+            <Legend swatch="bg-zinc-200 ring-zinc-300">Occupied</Legend>
+            <Legend swatch="bg-amber-50 ring-amber-400">Reported empty</Legend>
+            <Legend swatch="bg-indigo-600 ring-indigo-700">Your seat</Legend>
+            <Legend swatch="bg-amber-200 ring-amber-400">Table outlet</Legend>
+            <Legend swatch="bg-zinc-50 ring-zinc-200">Not in pilot</Legend>
           </ul>
-          <button
-            type="button"
-            onClick={() => setShowRoute((v) => !v)}
-            aria-pressed={showRoute}
-            className={clsx(
-              "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition",
-              showRoute ? "bg-sky-600 text-white ring-sky-600" : "bg-white text-sky-700 ring-sky-200 hover:bg-sky-50",
-            )}
-          >
-            <Accessibility className="size-3.5" /> Engelsiz rota
-          </button>
+          <RouteToggle on={showRoute} onToggle={() => setShowRoute((v) => !v)} />
         </div>
       </section>
 
       {/* Desktop: sticky sidebar. Mobile: bottom sheet when a seat is selected. */}
       <aside className="lg:sticky lg:top-20 lg:self-start">
-        {selected ? (
-          <div className="fixed inset-x-0 bottom-0 z-40 max-h-[85dvh] overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_-8px_30px_rgba(0,0,0,0.12)] ring-1 ring-zinc-200 lg:static lg:max-h-none lg:rounded-2xl lg:p-6 lg:shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-            <div className="mx-auto -mt-2 mb-3 h-1 w-10 rounded-full bg-zinc-200 lg:hidden" />
-            <button
-              type="button"
-              onClick={() => select(null)}
-              aria-label="Paneli kapat"
-              className="absolute top-4 right-4 grid size-8 place-items-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600"
-            >
-              <X className="size-4" />
-            </button>
-            <SeatPanel key={selected.id} seat={selected} onSelectSeat={select} />
-          </div>
+        {selected && !full ? (
+          <SeatSheet seat={selected} onClose={() => select(null)} onSelectSeat={select} />
         ) : (
           <HowItWorks />
         )}
@@ -137,15 +212,66 @@ export function FloorApp() {
   );
 }
 
+function SeatSheet({
+  seat,
+  onClose,
+  onSelectSeat,
+  overlay = false,
+}: {
+  seat: Seat;
+  onClose: () => void;
+  onSelectSeat: (id: string) => void;
+  /** Floating over the full-screen map instead of in the sidebar. */
+  overlay?: boolean;
+}) {
+  return (
+    <div
+      className={clsx(
+        "z-40 overflow-y-auto bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] ring-1 ring-zinc-200",
+        overlay
+          ? "absolute inset-x-0 bottom-0 max-h-[70%] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.15)] lg:inset-x-auto lg:top-20 lg:right-6 lg:bottom-auto lg:max-h-[calc(100%-6.5rem)] lg:w-[380px] lg:rounded-2xl lg:p-6 lg:shadow-xl"
+          : "fixed inset-x-0 bottom-0 max-h-[85dvh] rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.12)] lg:static lg:max-h-none lg:rounded-2xl lg:p-6 lg:shadow-[0_1px_2px_rgba(0,0,0,0.04)]",
+      )}
+    >
+      <div className="mx-auto -mt-2 mb-3 h-1 w-10 rounded-full bg-zinc-200 lg:hidden" />
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close panel"
+        className="absolute top-4 right-4 grid size-8 place-items-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600"
+      >
+        <X className="size-4" />
+      </button>
+      <SeatPanel key={seat.id} seat={seat} onSelectSeat={onSelectSeat} />
+    </div>
+  );
+}
+
+function RouteToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={on}
+      className={clsx(
+        "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition",
+        on ? "bg-sky-600 text-white ring-sky-600" : "bg-white text-sky-700 ring-sky-200 hover:bg-sky-50",
+      )}
+    >
+      <Accessibility className="size-3.5" /> Engelsiz rota
+    </button>
+  );
+}
+
 function HowItWorks() {
   const steps = [
-    { icon: MousePointerClick, title: "Koltuğu seç", text: "Haritada yeşil koltuklar boş. Birine dokunup detayları gör." },
-    { icon: QrCode, title: "Ya da QR'ı okut", text: "Masadaki etiketi telefonunla okut, doğrudan o koltuğa git." },
-    { icon: Timer, title: "Süreni belirle", text: "30 dk – 3 saat arası rezerve et; gerekirse uzat ya da erken bırak." },
+    { icon: MousePointerClick, title: "Pick a seat", text: "Green seats on the map are free. Tap one to see details." },
+    { icon: QrCode, title: "Or scan the QR", text: "Scan the label on the table with your phone to jump straight to that seat." },
+    { icon: Timer, title: "Choose your time", text: "Reserve for 30 min to 3 hours; extend or leave early if you need to." },
   ];
   return (
     <div className="card hidden p-6 lg:block">
-      <h2 className="font-semibold">Nasıl çalışır?</h2>
+      <h2 className="font-semibold">How it works</h2>
       <ol className="mt-5 flex flex-col gap-5">
         {steps.map(({ icon: Icon, title, text }, i) => (
           <li key={title} className="flex gap-3.5">
@@ -162,8 +288,8 @@ function HowItWorks() {
         ))}
       </ol>
       <div className="mt-6 rounded-xl bg-zinc-50 p-4 text-xs leading-relaxed text-zinc-500">
-        Dolu görünen bir masa aslında boşsa ya da gürültü varsa <strong className="text-zinc-700">sorun bildirebilirsin</strong>.
-        Bir “boş” bildiriminde sahibinin onay için 30 dakikası olur; ikinci bir kişi daha “boş” derse koltuk hemen boşalır.
+        If an occupied seat is actually empty, or someone is being noisy, <strong className="text-zinc-700">you can report it</strong>.
+        After a “looks empty” report the occupant has 30 minutes to confirm; if a second person reports it, the seat is released immediately.
       </div>
     </div>
   );
@@ -207,7 +333,7 @@ function LiveDot({ live }: { live: boolean }) {
         {live && <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-75" />}
         <span className={clsx("relative inline-flex size-2 rounded-full", live ? "bg-emerald-500" : "bg-zinc-300")} />
       </span>
-      {live ? "Canlı" : "Bağlanıyor…"}
+      {live ? "Live" : "Connecting…"}
     </span>
   );
 }

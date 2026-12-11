@@ -16,14 +16,18 @@ export type MyReservation = {
 export type ReportKind = "empty" | "noise" | "other";
 export type SeatNotice = { kind: Exclude<ReportKind, "empty">; note: string | null; created_at: string };
 
+export type CooldownReason = "report" | "recent";
+
 export type MyState = {
   reservation: MyReservation | null;
   cooldown_until: string | null;
+  /** report: seat was released by reports (60 min). recent: took a seat < 15 min ago. */
+  cooldown_reason: CooldownReason | null;
 };
 
 export const LIBRARY = {
-  name: "Rektörlük Kütüphanesi",
-  campus: "AGÜ Sümer Kampüsü",
+  name: "Rectorate Library",
+  campus: "AGÜ Sümer Campus",
 };
 
 /** Reservation lengths offered in the UI (the database allows 30..180 in 15 min steps). */
@@ -31,6 +35,8 @@ export const DURATIONS = [30, 45, 60, 90, 120, 150, 180] as const;
 export const EXTENSIONS = [15, 30, 60] as const;
 export const REPORT_GRACE_MIN = 30;
 export const COOLDOWN_MIN = 60;
+/** Minimum time between taking two seats (anti-spam). */
+export const RESERVE_GAP_MIN = 15;
 
 /**
  * Status as the user should see it right now. The database sweep runs every
@@ -63,7 +69,6 @@ export const STRIP_Z = [-1.72, 0.98];
 export const SEAT_OFFSET = 1.1;
 export const SEAT_SIZE = 0.82;
 export const ENTRANCE = { x: ROOM.minX, z: 4.1 };
-export const ELEVATOR = { x: -4.9, z: 3.35 };
 /** Step-free route from the entrance to the accessible seat (RL-24). */
 export const ACCESSIBLE_ROUTE: [number, number][] = [
   [ROOM.minX + 0.2, 4.1],
@@ -81,8 +86,8 @@ export function seatPosition(seat: Pick<Seat, "table_id" | "side" | "row_index">
 }
 
 export function seatSideLabel(seat: Pick<Seat, "side" | "row_index">) {
-  const side = seat.side === "east" ? "Doğu tarafı" : "Batı tarafı";
-  const end = seat.row_index === 0 ? "pencere ucu" : seat.row_index === 3 ? "giriş ucu" : "orta";
+  const side = seat.side === "east" ? "East side" : "West side";
+  const end = seat.row_index === 0 ? "window end" : seat.row_index === 3 ? "entrance end" : "middle";
   return `${side}, ${end}`;
 }
 
@@ -95,10 +100,10 @@ export function minutesLeft(iso: string, now: number) {
 }
 
 export function formatDuration(min: number) {
-  if (min < 60) return `${min} dk`;
+  if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
   const m = min % 60;
-  return m ? `${h} sa ${m} dk` : `${h} saat`;
+  return m ? `${h} h ${m} min` : `${h} ${h === 1 ? "hour" : "hours"}`;
 }
 
 export function formatCountdown(iso: string, now: number) {
@@ -110,7 +115,7 @@ export function formatCountdown(iso: string, now: number) {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-const clock = new Intl.DateTimeFormat("tr-TR", {
+const clock = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
   timeZone: "Europe/Istanbul",
@@ -119,7 +124,7 @@ export function formatClock(iso: string | Date) {
   return clock.format(typeof iso === "string" ? new Date(iso) : iso);
 }
 
-const dateTime = new Intl.DateTimeFormat("tr-TR", {
+const dateTime = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
   hour: "2-digit",
@@ -134,48 +139,54 @@ export function formatDateTime(iso: string) {
 // Errors raised by the database functions
 // ---------------------------------------------------------------------------
 
-type RpcError = { message: string; details?: string | null } | null | undefined;
+type RpcError = { message: string; details?: string | null; hint?: string | null } | null | undefined;
 
 export function describeError(error: RpcError): string {
-  if (!error) return "Bilinmeyen bir hata oluştu.";
+  if (!error) return "Something went wrong.";
   switch (error.message) {
     case "NOT_AUTHENTICATED":
-      return "Bu işlem için giriş yapmalısın.";
+      return "Please sign in to do this.";
     case "INVALID_DURATION":
-      return "Geçersiz süre seçildi.";
+      return "That duration isn’t allowed.";
     case "SEAT_NOT_FOUND":
-      return "Bu koltuk bulunamadı ya da kullanıma kapalı.";
+      return "This seat doesn’t exist or isn’t part of the pilot.";
     case "SEAT_TAKEN":
-      return "Bu koltuk az önce başkası tarafından alındı.";
+      return "Someone just took this seat.";
     case "ALREADY_HAS_RESERVATION":
-      return "Zaten aktif bir rezervasyonun var. Yeni koltuk almadan önce onu bırakmalısın.";
+      return "You already have an active reservation. Release it before taking another seat.";
     case "COOLDOWN":
-      return error.details
-        ? `Son rezervasyonun “boş” bildirimiyle sonlandı. Bekleme süren saat ${formatClock(error.details)} itibarıyla bitiyor.`
-        : "Şu an bekleme süresindesin, kısa bir süre sonra tekrar dene.";
+      return cooldownText(error.hint === "report" ? "report" : "recent", error.details ?? null);
     case "NO_ACTIVE_RESERVATION":
-      return "Aktif bir rezervasyonun yok.";
+      return "You don’t have an active reservation.";
     case "CONFIRM_FIRST":
-      return "Önce masada olduğunu onaylamalısın.";
+      return "Confirm that you’re at your seat first.";
     case "EXTEND_LIMIT":
-      return "Koltuk şu andan itibaren en fazla 3 saat tutulabilir.";
+      return "A seat can be held for at most 3 hours from now.";
     case "SEAT_ALREADY_FREE":
-      return "Bu koltuk zaten boş görünüyor.";
+      return "This seat is already free.";
     case "OWN_SEAT":
-      return "Bu senin koltuğun. Ayrılıyorsan “Koltuğu bırak”ı kullan.";
+      return "This is your seat. If you’re leaving, use “Release seat”.";
     case "ALREADY_REPORTED_BY_YOU":
-      return "Bu rezervasyonu bu konuda zaten bildirdin. Teşekkürler!";
+      return "You’ve already reported this. Thanks!";
     case "INVALID_KIND":
-      return "Geçersiz bildirim türü.";
+      return "Unknown report type.";
     case "NOTE_REQUIRED":
-      return "Lütfen sorunu kısaca yaz.";
+      return "Please describe the problem briefly.";
     case "NOTE_TOO_LONG":
-      return "Not en fazla 200 karakter olabilir.";
+      return "The note can be at most 200 characters.";
     case "ENDS_SOON":
-      return "Bu rezervasyon 30 dakika içinde zaten sona eriyor, bildirime gerek yok.";
+      return "This reservation ends within 30 minutes anyway, no need to report it.";
     case "NO_OPEN_REPORT":
-      return "Koltuğun için açık bir bildirim yok.";
+      return "There’s no open report on your seat.";
     default:
-      return "İşlem tamamlanamadı. Bağlantını kontrol edip tekrar dene.";
+      return "That didn’t work. Check your connection and try again.";
   }
+}
+
+/** Why the user can't book right now, in one sentence. */
+export function cooldownText(reason: CooldownReason, until: string | null) {
+  const when = until ? ` You can take a seat again at ${formatClock(until)}.` : "";
+  return reason === "report"
+    ? `Your last reservation was ended by “looks empty” reports.${when}`
+    : `To prevent spam, you can’t take a new seat within ${RESERVE_GAP_MIN} minutes of taking one.${when}`;
 }

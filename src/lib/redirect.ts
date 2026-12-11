@@ -10,7 +10,11 @@ export function safeNext(next: string | null | undefined) {
     const base = "http://localhost";
     const url = new URL(next, base);
     if (url.origin !== base) return "/";
-    return url.pathname + url.search + url.hash;
+    // Re-check after normalisation: dot segments can collapse into "//host"
+    // (e.g. "/.//evil.com" -> "//evil.com"), which browsers treat as a new origin.
+    const out = url.pathname + url.search + url.hash;
+    if (!out.startsWith("/") || out.startsWith("//") || out.startsWith("/\\")) return "/";
+    return out;
   } catch {
     return "/";
   }

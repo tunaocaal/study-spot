@@ -1,10 +1,9 @@
 "use client";
 
-import { Accessibility, ArrowUpDown } from "lucide-react";
+import { Accessibility } from "lucide-react";
 import { clsx } from "clsx";
 import {
   ACCESSIBLE_ROUTE,
-  ELEVATOR,
   ENTRANCE,
   ROOM,
   ROW_Z,
@@ -27,6 +26,8 @@ type Props = {
   mySeatId: string | null;
   showRoute: boolean;
   onSelect: (id: string) => void;
+  /** Fill the parent box (full-screen mode) instead of sizing by width. */
+  fill?: boolean;
 };
 
 /**
@@ -72,19 +73,18 @@ const VIEW = {
 const WALL = 0.09;
 const DOOR = { from: ENTRANCE.z - 0.55, to: ENTRANCE.z + 0.55 };
 
-export function FloorPlan({ seats, statusOf, selectedId, mySeatId, showRoute, onSelect }: Props) {
+export function FloorPlan({ seats, statusOf, selectedId, mySeatId, showRoute, onSelect, fill = false }: Props) {
   const windowLabel = S(0, ROOM.minZ - 0.38);
   const shelfLabel = S(ROOM.maxX + 0.4, -0.8);
   const aisleLabel = S(-0.4, ROOM.maxZ - 0.3);
   const door = S(ROOM.minX, ENTRANCE.z);
-  const lift = S(ELEVATOR.x, ELEVATOR.z);
 
   return (
     <svg
       viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`}
-      className="mx-auto h-auto max-h-[78vh] w-full select-none"
+      className={clsx("mx-auto select-none", fill ? "h-full w-full" : "h-auto max-h-[78vh] w-full")}
       role="group"
-      aria-label="Rektörlük Kütüphanesi kat planı"
+      aria-label="Rectorate Library floor plan"
     >
       <defs>
         <pattern id="floor-grid" width="0.5" height="0.5" patternUnits="userSpaceOnUse">
@@ -187,7 +187,7 @@ export function FloorPlan({ seats, statusOf, selectedId, mySeatId, showRoute, on
             <line x1={t.x} x2={t.x} y1={TABLE_Z.start + 0.2} y2={TABLE_Z.end - 0.2} className="stroke-zinc-200" strokeWidth="0.03" />
             {STRIP_Z.map((z, i) => (
               <g key={t.strips[i]}>
-                <title>{`Masa üstü priz ${t.strips[i]}`}</title>
+                <title>{`Table outlet ${t.strips[i]}`}</title>
                 <rect x={t.x - 0.09} y={z - 0.32} width={0.18} height={0.64} rx={0.05} className="fill-amber-200 stroke-amber-400" strokeWidth="0.025" />
               </g>
             ))}
@@ -204,15 +204,15 @@ export function FloorPlan({ seats, statusOf, selectedId, mySeatId, showRoute, on
           const half = SEAT_SIZE / 2;
           const backX = seat.side === "east" ? pos.x + half + 0.04 : pos.x - half - 0.16;
           const label =
-            `Koltuk ${seat.number}, ` +
+            `Seat ${seat.number}, ` +
             (mine
-              ? "senin koltuğun"
+              ? "your seat"
               : state === "available"
-                ? "boş"
+                ? "free"
                 : state === "reported"
-                  ? "boş bildirildi"
-                  : `dolu${row?.occupied_until ? `, ${formatClock(row.occupied_until)} saatine kadar` : ""}`) +
-            (seat.is_accessible ? ", engelli erişimine uygun" : "");
+                  ? "reported as empty"
+                  : `occupied${row?.occupied_until ? ` until ${formatClock(row.occupied_until)}` : ""}`) +
+            (seat.is_accessible ? ", wheelchair accessible" : "");
 
           return (
             <g
@@ -310,7 +310,7 @@ export function FloorPlan({ seats, statusOf, selectedId, mySeatId, showRoute, on
         dominantBaseline="central"
         className="pointer-events-none fill-zinc-400 text-[0.26px] font-medium tracking-[0.04em]"
       >
-        PENCERE CEPHESİ
+        WINDOWS
       </text>
       <text
         x={shelfLabel.x}
@@ -319,7 +319,7 @@ export function FloorPlan({ seats, statusOf, selectedId, mySeatId, showRoute, on
         dominantBaseline="central"
         className="pointer-events-none fill-zinc-400 text-[0.24px] font-medium tracking-[0.04em]"
       >
-        KİTAP RAFLARI
+        BOOKSHELVES
       </text>
       <text
         transform={`translate(${aisleLabel.x} ${aisleLabel.y}) rotate(-90)`}
@@ -327,7 +327,7 @@ export function FloorPlan({ seats, statusOf, selectedId, mySeatId, showRoute, on
         dominantBaseline="central"
         className="pointer-events-none fill-zinc-300 text-[0.24px] font-medium tracking-[0.06em]"
       >
-        DOLAŞIM ALANI
+        CIRCULATION AREA
       </text>
 
       {/* Table names, at the entrance-side end of each table */}
@@ -344,16 +344,7 @@ export function FloorPlan({ seats, statusOf, selectedId, mySeatId, showRoute, on
       <g transform={`translate(${door.x} ${door.y})`} className="pointer-events-none">
         <path d="M0 0.62 L0 0.3 M-0.1 0.4 L0 0.3 L0.1 0.4" fill="none" className="stroke-zinc-400" strokeWidth="0.04" strokeLinecap="round" />
         <text y={0.86} textAnchor="middle" dominantBaseline="central" className="fill-zinc-500 text-[0.26px] font-semibold">
-          GİRİŞ
-        </text>
-      </g>
-
-      {/* Elevator */}
-      <g transform={`translate(${lift.x} ${lift.y})`} className="pointer-events-none">
-        <rect x={-0.4} y={-0.4} width={0.8} height={0.8} rx={0.12} className="fill-white stroke-zinc-300" strokeWidth="0.04" />
-        <ArrowUpDown x={-0.22} y={-0.22} width={0.44} height={0.44} className="text-zinc-500" strokeWidth={2.2} />
-        <text y={0.7} textAnchor="middle" className="fill-zinc-400 text-[0.22px] font-medium">
-          Asansör
+          ENTRANCE
         </text>
       </g>
 
@@ -361,11 +352,11 @@ export function FloorPlan({ seats, statusOf, selectedId, mySeatId, showRoute, on
       <g transform={`translate(${ROOM.minZ - 0.5} ${-ROOM.maxX - 0.45})`} className="pointer-events-none">
         <path d="M-0.25 0 L0.12 -0.13 L0.05 0 L0.12 0.13 Z" className="fill-zinc-400" />
         <text x={0.34} textAnchor="middle" dominantBaseline="central" className="fill-zinc-400 text-[0.22px] font-semibold">
-          K
+          N
         </text>
       </g>
 
-      <desc>{`Masalar ${TABLES.map((t) => t.id).join(", ")}; her masada ${ROW_Z.length * 2} koltuk.`}</desc>
+      <desc>{`Tables ${TABLES.map((t) => t.id).join(", ")}; ${ROW_Z.length * 2} seats per table.`}</desc>
     </svg>
   );
 }

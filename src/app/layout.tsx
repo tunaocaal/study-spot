@@ -8,8 +8,8 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "lat
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "StudySpot · Rektörlük Kütüphanesi", template: "%s · StudySpot" },
-  description: "AGÜ Rektörlük Kütüphanesi'nde boş koltukları canlı gör, QR ile masanı rezerve et.",
+  title: { default: "StudySpot · Rectorate Library", template: "%s · StudySpot" },
+  description: "See free seats in the AGÜ Rectorate Library live and reserve yours with a QR code.",
 };
 
 export const viewport: Viewport = {
@@ -18,7 +18,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="tr" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
       <body className="flex min-h-full flex-col font-sans">
         <LiveProvider>
           <SiteHeader />

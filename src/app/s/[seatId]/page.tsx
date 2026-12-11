@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SeatScreen } from "./seat-screen";
 
-export const metadata: Metadata = { title: "Koltuk rezervasyonu" };
+export const metadata: Metadata = { title: "Reserve a seat" };
 
 /** Pilot seat codes printed on the QR labels; prerendered at build time. */
 export function generateStaticParams() {

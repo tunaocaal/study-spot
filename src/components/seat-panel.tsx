@@ -26,6 +26,8 @@ import {
   EXTENSIONS,
   COOLDOWN_MIN,
   REPORT_GRACE_MIN,
+  RESERVE_GAP_MIN,
+  cooldownText,
   formatClock,
   formatCountdown,
   formatDuration,
@@ -68,10 +70,10 @@ export function SeatPanel({ seat, onSelectSeat }: { seat: Seat; onSelectSeat?: (
   const report = (kind: ReportKind, note: string) =>
     run("report", "report_seat", { p_seat_id: seat.id, p_kind: kind, p_note: note || null }, (result) =>
       result === "released"
-        ? "İkinci “boş” bildirimi alındı; koltuk boşaltıldı. Artık rezerve edebilirsin."
+        ? "Second “looks empty” report received; the seat has been released. You can reserve it now."
         : result === "opened"
-          ? `Teşekkürler. Sahibinin “Buradayım” demesi için ${REPORT_GRACE_MIN} dakikası var.`
-          : "Bildirimin koltuk sahibine iletildi. Teşekkürler!",
+          ? `Thanks. The occupant has ${REPORT_GRACE_MIN} minutes to confirm “I’m here”.`
+          : "Your report was passed on to the occupant. Thanks!",
     );
 
   const loginHref = `/login?next=${encodeURIComponent(pathname === "/" ? `/?seat=${seat.id}` : pathname)}`;
@@ -96,19 +98,19 @@ export function SeatPanel({ seat, onSelectSeat }: { seat: Seat; onSelectSeat?: (
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold text-zinc-900">Koltuk {seat.number}</h2>
+            <h2 className="text-lg font-semibold text-zinc-900">Seat {seat.number}</h2>
             <StatusBadge state={mine ? "mine" : state} />
           </div>
           <p className="mt-0.5 text-sm text-zinc-500">
-            Masa {seat.table_id} · {seatSideLabel(seat)}
+            Table {seat.table_id} · {seatSideLabel(seat)}
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {seat.has_outlet && (
-              <Chip icon={<Plug className="size-3.5" />}>Priz {seat.power_strip}</Chip>
+              <Chip icon={<Plug className="size-3.5" />}>Outlet {seat.power_strip}</Chip>
             )}
             {seat.is_accessible && (
               <Chip icon={<Accessibility className="size-3.5" />} tone="sky">
-                Engelli erişimine uygun
+                Wheelchair accessible
               </Chip>
             )}
             <Chip tone="mono">{seat.id}</Chip>
@@ -139,42 +141,45 @@ export function SeatPanel({ seat, onSelectSeat }: { seat: Seat; onSelectSeat?: (
           reservation={mine}
           now={now}
           busy={busy}
-          onConfirm={() => run("confirm", "confirm_presence", undefined, "Teşekkürler! Koltuğun seninle kalmaya devam ediyor.")}
-          onExtend={(m) => run(`extend-${m}`, "extend_reservation", { p_minutes: m }, `Süre ${m} dk uzatıldı.`)}
-          onRelease={() => run("release", "end_reservation", undefined, "Koltuğu bıraktın. İyi çalışmalar!")}
+          onConfirm={() => run("confirm", "confirm_presence", undefined, "Thanks! Your seat stays yours.")}
+          onExtend={(m) => run(`extend-${m}`, "extend_reservation", { p_minutes: m }, `Extended by ${m} min.`)}
+          onRelease={() => run("release", "end_reservation", undefined, "Seat released. Happy studying!")}
         />
       ) : state === "available" ? (
         !authReady ? (
           <div className="h-24 animate-pulse rounded-xl bg-zinc-100" />
         ) : !user ? (
           <div className="rounded-xl bg-zinc-50 p-4 ring-1 ring-zinc-200">
-            <p className="text-sm text-zinc-600">Bu koltuk şu an boş. Rezerve etmek için giriş yapman gerekiyor.</p>
+            <p className="text-sm text-zinc-600">This seat is free. Sign in to reserve it.</p>
             <Link href={loginHref} className="btn-primary mt-3 w-full">
-              <LogIn className="size-4" /> Giriş yap ve rezerve et
+              <LogIn className="size-4" /> Sign in to reserve
             </Link>
           </div>
         ) : otherReservation ? (
           <div className="rounded-xl bg-zinc-50 p-4 text-sm text-zinc-600 ring-1 ring-zinc-200">
-            Şu anda <strong className="text-zinc-900">{otherReservation.seat_id}</strong> koltuğunda aktif
-            rezervasyonun var. Aynı anda tek koltuk tutabilirsin.
+            You already have seat <strong className="text-zinc-900">{otherReservation.seat_id}</strong>. You can
+            only hold one seat at a time.
             {onSelectSeat && (
               <button type="button" onClick={() => onSelectSeat(otherReservation.seat_id)} className="btn-secondary mt-3 w-full">
-                Rezervasyonuma git
+                Go to my seat
               </button>
             )}
           </div>
         ) : cooldown ? (
           <div className="flex gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
             <Timer className="mt-0.5 size-4 shrink-0" />
-            <p>
-              Son rezervasyonun “boş” bildirimine yanıt verilmediği için sonlandı. Yeni rezervasyon için bekleme süresi saat{" "}
-              <strong>{formatClock(cooldown)}</strong> itibarıyla bitiyor.
-            </p>
+            <div>
+              <p>{cooldownText(me?.cooldown_reason ?? "recent", null)}</p>
+              <p className="mt-1">
+                You can take a seat again in <strong className="tabular-nums">{formatCountdown(cooldown, now)}</strong>
+                <span className="text-amber-800/80"> · at {formatClock(cooldown)}</span>
+              </p>
+            </div>
           </div>
         ) : (
           <div className="flex flex-col gap-4">
             <fieldset>
-              <legend className="mb-2 text-sm font-medium text-zinc-700">Ne kadar kalacaksın?</legend>
+              <legend className="mb-2 text-sm font-medium text-zinc-700">How long will you stay?</legend>
               <div className="grid grid-cols-4 gap-1.5">
                 {DURATIONS.map((m) => (
                   <label
@@ -201,16 +206,16 @@ export function SeatPanel({ seat, onSelectSeat }: { seat: Seat; onSelectSeat?: (
             </fieldset>
             <p className="flex items-center gap-1.5 text-sm text-zinc-500">
               <Clock className="size-4" />
-              Bitiş saati: <strong className="font-medium text-zinc-800">{formatClock(new Date(now + duration * 60000))}</strong>
+              Until <strong className="font-medium text-zinc-800">{formatClock(new Date(now + duration * 60000))}</strong>
             </p>
             <button
               type="button"
               disabled={busy !== null}
-              onClick={() => run("reserve", "reserve_seat", { p_seat_id: seat.id, p_minutes: duration }, "Koltuk senin! İyi çalışmalar.")}
+              onClick={() => run("reserve", "reserve_seat", { p_seat_id: seat.id, p_minutes: duration }, "The seat is yours! Happy studying.")}
               className="btn-primary w-full"
             >
               {busy === "reserve" ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
-              {formatDuration(duration)} için rezerve et
+              Reserve for {formatDuration(duration)}
             </button>
           </div>
         )
@@ -218,11 +223,11 @@ export function SeatPanel({ seat, onSelectSeat }: { seat: Seat; onSelectSeat?: (
         <div className="flex flex-col gap-3">
           {state === "reported" ? (
             <div className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
-              <p className="font-medium">Bu koltuk boş olarak bildirildi.</p>
+              <p className="font-medium">This seat was reported as empty.</p>
               <p className="mt-1 text-amber-800">
-                Sahibinin “Buradayım” demesi için{" "}
+                The occupant has{" "}
                 <strong className="tabular-nums">{row?.report_deadline ? formatCountdown(row.report_deadline, now) : "—"}</strong>{" "}
-                kaldı. Sen de boş görüyorsan bildir; ikinci bildirimle koltuk hemen boşalır.
+                left to confirm “I’m here”. If it looks empty to you too, report it; a second report releases the seat immediately.
               </p>
             </div>
           ) : (
@@ -262,6 +267,7 @@ function MineBody({
   const pct = total > 0 ? Math.min(100, (left / total) * 100) : 0;
   const maxEnd = now + 180 * 60000;
   const reported = reservation.report_deadline && Date.parse(reservation.report_deadline) > now;
+  const gapUntil = Date.parse(reservation.starts_at) + RESERVE_GAP_MIN * 60000;
 
   return (
     <div className="flex flex-col gap-4">
@@ -270,17 +276,17 @@ function MineBody({
           <div className="flex gap-3">
             <Flag className="mt-0.5 size-5 shrink-0 text-amber-600" />
             <div className="text-sm text-amber-900">
-              <p className="font-semibold">Biri koltuğunun boş olduğunu bildirdi</p>
+              <p className="font-semibold">Someone reported your seat as empty</p>
               <p className="mt-1">
-                Masadaysan{" "}
-                <strong className="tabular-nums">{formatCountdown(reservation.report_deadline!, now)}</strong> içinde onayla.
-                Onaylamazsan koltuk boşalır ve {COOLDOWN_MIN} dk yeni rezervasyon yapamazsın.
+                If you’re at your seat, confirm within{" "}
+                <strong className="tabular-nums">{formatCountdown(reservation.report_deadline!, now)}</strong>. Otherwise the seat is
+                released and you can’t reserve again for {COOLDOWN_MIN} min.
               </p>
             </div>
           </div>
           <button type="button" onClick={onConfirm} disabled={busy !== null} className="btn-amber mt-3 w-full">
             {busy === "confirm" ? <Loader2 className="size-4 animate-spin" /> : <Hand className="size-4" />}
-            Buradayım
+            I’m here
           </button>
         </div>
       )}
@@ -288,24 +294,24 @@ function MineBody({
       {reservation.notices && reservation.notices.length > 0 && (
         <div className="rounded-xl bg-rose-50/70 p-4 ring-1 ring-rose-200">
           <p className="flex items-center gap-2 text-sm font-semibold text-rose-900">
-            <Megaphone className="size-4" /> Çevrendekilerden bildirim
+            <Megaphone className="size-4" /> Reports from people nearby
           </p>
           <ul className="mt-2 flex flex-col gap-1.5 text-sm text-rose-900/90">
             {reservation.notices.slice(0, 3).map((n) => (
               <li key={n.created_at + n.kind} className="flex gap-2">
                 <span className="shrink-0 tabular-nums text-rose-900/60">{formatClock(n.created_at)}</span>
-                <span>{n.kind === "noise" ? "Gürültü yapıldığı bildirildi." : n.note}</span>
+                <span>{n.kind === "noise" ? "Someone reported noise." : n.note}</span>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-rose-900/70">Kütüphanede herkesin rahat çalışabilmesi için lütfen dikkat et.</p>
+          <p className="mt-2 text-xs text-rose-900/70">Please keep it considerate so everyone can study.</p>
         </div>
       )}
 
       <div className="rounded-xl bg-indigo-50/60 p-4 ring-1 ring-indigo-100">
         <div className="flex items-baseline justify-between">
-          <span className="text-sm text-indigo-900/70">Kalan süre</span>
-          <span className="text-sm text-indigo-900/70">Bitiş {formatClock(reservation.ends_at)}</span>
+          <span className="text-sm text-indigo-900/70">Time left</span>
+          <span className="text-sm text-indigo-900/70">Until {formatClock(reservation.ends_at)}</span>
         </div>
         <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-indigo-950">
           {formatCountdown(reservation.ends_at, now)}
@@ -317,14 +323,14 @@ function MineBody({
 
       {!reported && (
         <div>
-          <p className="mb-2 text-sm font-medium text-zinc-700">Süreyi uzat</p>
+          <p className="mb-2 text-sm font-medium text-zinc-700">Extend</p>
           <div className="grid grid-cols-3 gap-1.5">
             {EXTENSIONS.map((m) => {
               const disabled = busy !== null || Date.parse(reservation.ends_at) + m * 60000 > maxEnd;
               return (
                 <button key={m} type="button" disabled={disabled} onClick={() => onExtend(m)} className="btn-secondary">
                   {busy === `extend-${m}` ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                  {m} dk
+                  {m} min
                 </button>
               );
             })}
@@ -332,10 +338,17 @@ function MineBody({
         </div>
       )}
 
-      <button type="button" disabled={busy !== null} onClick={onRelease} className="btn-ghost-danger w-full">
-        {busy === "release" && <Loader2 className="size-4 animate-spin" />}
-        Koltuğu bırak
-      </button>
+      <div>
+        <button type="button" disabled={busy !== null} onClick={onRelease} className="btn-ghost-danger w-full">
+          {busy === "release" && <Loader2 className="size-4 animate-spin" />}
+          Release seat
+        </button>
+        {gapUntil > now && (
+          <p className="mt-1 text-center text-xs text-zinc-500">
+            If you release it now, you can’t take a new seat until {formatClock(new Date(gapUntil))} ({RESERVE_GAP_MIN}-minute rule).
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -344,11 +357,11 @@ function OccupiedSummary({ endsAt, now }: { endsAt: string | null; now: number }
   const left = endsAt ? minutesLeft(endsAt, now) : 0;
   return (
     <div className="rounded-xl bg-zinc-50 p-4 ring-1 ring-zinc-200">
-      <p className="text-sm text-zinc-500">Bu koltuk dolu · boşalma saati</p>
+      <p className="text-sm text-zinc-500">Occupied · free at</p>
       {endsAt && (
         <p className="mt-1 flex items-baseline gap-2 text-zinc-900">
           <strong className="text-xl font-semibold tabular-nums">{formatClock(endsAt)}</strong>
-          <span className="text-sm text-zinc-500">{formatDuration(left)} kaldı</span>
+          <span className="text-sm text-zinc-500">{formatDuration(left)} left</span>
         </p>
       )}
     </div>
@@ -356,9 +369,9 @@ function OccupiedSummary({ endsAt, now }: { endsAt: string | null; now: number }
 }
 
 const REPORT_OPTIONS: { kind: ReportKind; title: string; icon: typeof Flag }[] = [
-  { kind: "empty", title: "Masa boş görünüyor", icon: Flag },
-  { kind: "noise", title: "Gürültü yapılıyor", icon: Volume2 },
-  { kind: "other", title: "Başka bir sorun", icon: MessageSquareWarning },
+  { kind: "empty", title: "Seat looks empty", icon: Flag },
+  { kind: "noise", title: "Someone is being noisy", icon: Volume2 },
+  { kind: "other", title: "Something else", icon: MessageSquareWarning },
 ];
 
 function ReportBox({
@@ -385,11 +398,11 @@ function ReportBox({
   if (!signedIn) {
     return (
       <p className="text-sm text-zinc-500">
-        Masa boş görünüyorsa ya da bir sorun varsa{" "}
+        If the seat looks empty or something’s wrong,{" "}
         <Link href={loginHref} className="font-medium text-indigo-600 hover:underline">
-          giriş yapıp
+          sign in
         </Link>{" "}
-        bildirebilirsin.
+        to report it.
       </p>
     );
   }
@@ -404,15 +417,15 @@ function ReportBox({
           className="btn-amber w-full"
         >
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Flag className="size-4" />}
-          Ben de boş görüyorum
+          It looks empty to me too
         </button>
         <button type="button" onClick={() => { setKind("noise"); setOpen(true); }} className="btn-secondary w-full">
-          Başka bir sorun bildir
+          Report something else
         </button>
       </div>
     ) : (
       <button type="button" onClick={() => setOpen(true)} className="btn-secondary w-full">
-        <Flag className="size-4" /> Sorun bildir
+        <Flag className="size-4" /> Report a problem
       </button>
     );
   }
@@ -420,11 +433,11 @@ function ReportBox({
   const hint =
     selected === "empty"
       ? reported
-        ? "Bu ikinci bildirim olur; koltuk hemen boşaltılır."
-        : `Masada kimse ve eşya yoksa seç. Sahibine ${REPORT_GRACE_MIN} dk onay süresi verilir; ikinci bir kişi daha bildirirse koltuk hemen boşalır.`
+        ? "This will be the second report; the seat is released immediately."
+        : `Pick this if nobody and nothing is at the seat. The occupant gets ${REPORT_GRACE_MIN} min to confirm; if a second person reports it, the seat is released immediately.`
       : selected === "noise"
-        ? "Koltuk sahibine anonim bir uyarı olarak iletilir."
-        : "Kısaca yaz; koltuk sahibine anonim olarak iletilir.";
+        ? "Sent to the occupant as an anonymous warning."
+        : "Describe it briefly; it’s sent to the occupant anonymously.";
 
   return (
     <form
@@ -439,7 +452,7 @@ function ReportBox({
       }}
     >
       <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-sm font-medium text-zinc-700">Ne oluyor?</legend>
+        <legend className="mb-1.5 text-sm font-medium text-zinc-700">What’s going on?</legend>
         {REPORT_OPTIONS.map(({ kind: k, title, icon: Icon }) => {
           const disabled = k === "empty" && emptyDisabled;
           return (
@@ -462,7 +475,7 @@ function ReportBox({
               />
               <Icon className="size-4 shrink-0" />
               <span className="flex-1">{title}</span>
-              {disabled && <span className="text-xs text-zinc-500">yakında boşalıyor</span>}
+              {disabled && <span className="text-xs text-zinc-500">ending soon</span>}
             </label>
           );
         })}
@@ -475,7 +488,7 @@ function ReportBox({
           maxLength={200}
           required
           rows={2}
-          placeholder="Örn. masaya eşya bırakılıp gidildi"
+          placeholder="e.g. bags left on the seat"
           className="input resize-none"
         />
       )}
@@ -484,11 +497,11 @@ function ReportBox({
 
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={() => setOpen(false)} className="btn-secondary">
-          Vazgeç
+          Cancel
         </button>
         <button type="submit" disabled={busy || (selected === "other" && !note.trim())} className="btn-amber">
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Flag className="size-4" />}
-          Bildir
+          Report
         </button>
       </div>
     </form>
@@ -497,10 +510,10 @@ function ReportBox({
 
 export function StatusBadge({ state }: { state: "available" | "occupied" | "reported" | "mine" }) {
   const map = {
-    available: ["Boş", "bg-emerald-100 text-emerald-800"],
-    occupied: ["Dolu", "bg-zinc-200 text-zinc-700"],
-    reported: ["Bildirildi", "bg-amber-100 text-amber-800"],
-    mine: ["Senin", "bg-indigo-100 text-indigo-800"],
+    available: ["Free", "bg-emerald-100 text-emerald-800"],
+    occupied: ["Occupied", "bg-zinc-200 text-zinc-700"],
+    reported: ["Reported", "bg-amber-100 text-amber-800"],
+    mine: ["Yours", "bg-indigo-100 text-indigo-800"],
   } as const;
   const [text, cls] = map[state];
   return <span className={clsx("rounded-full px-2 py-0.5 text-xs font-medium", cls)}>{text}</span>;

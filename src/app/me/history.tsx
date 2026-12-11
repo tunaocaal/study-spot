@@ -12,11 +12,11 @@ import { formatClock, formatDateTime, formatDuration } from "@/lib/studyspot";
 type Row = Database["public"]["Tables"]["reservations"]["Row"];
 
 const REASONS: Record<string, [string, string]> = {
-  active: ["Aktif", "bg-indigo-100 text-indigo-800"],
-  checkout: ["Bırakıldı", "bg-zinc-100 text-zinc-700"],
-  expired: ["Süresi doldu", "bg-zinc-100 text-zinc-700"],
-  report_timeout: ["Bildirimle sonlandı", "bg-amber-100 text-amber-800"],
-  reported_empty: ["2 bildirimle boşaltıldı", "bg-amber-100 text-amber-800"],
+  active: ["Active", "bg-indigo-100 text-indigo-800"],
+  checkout: ["Released", "bg-zinc-100 text-zinc-700"],
+  expired: ["Expired", "bg-zinc-100 text-zinc-700"],
+  report_timeout: ["Ended by report", "bg-amber-100 text-amber-800"],
+  reported_empty: ["Released by 2 reports", "bg-amber-100 text-amber-800"],
 };
 
 export function History() {
@@ -48,9 +48,9 @@ export function History() {
     return (
       <div className="card mt-6 p-10 text-center">
         <CalendarClock className="mx-auto size-9 text-zinc-300" />
-        <p className="mt-3 font-medium">Henüz rezervasyonun yok</p>
+        <p className="mt-3 font-medium">No reservations yet</p>
         <Link href="/" className="btn-primary mt-5">
-          Boş koltuk bul
+          Find a free seat
         </Link>
       </div>
     );

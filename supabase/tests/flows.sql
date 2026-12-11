@@ -67,6 +67,17 @@ select seat_id from reserve_seat('RL-21', 30);
 select end_reason from end_reservation();
 select pg_temp.expect_error($$select end_reservation()$$, 'NO_ACTIVE_RESERVATION');
 
+-- Anti-spam: B just took and released a seat -> 15 min before the next one
+select pg_temp.expect_error($$select reserve_seat('RL-23', 60)$$, 'COOLDOWN');
+select get_my_state() ->> 'cooldown_reason' as b_cooldown_reason;
+reset role;
+update reservations set starts_at = starts_at - interval '16 minutes'
+ where user_id = '00000000-0000-0000-0000-00000000000b';
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+select seat_id as after_15_min from reserve_seat('RL-23', 60);
+select end_reason from end_reservation();
+
 -- Two independent "empty" reports release the seat at once; noise is only logged
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
 select seat_id from reserve_seat('RL-22', 120);

@@ -34,7 +34,7 @@ export function AuthForm() {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         setPending(false);
-        setError(error.code === "invalid_credentials" ? "E-posta ya da şifre hatalı." : error.message);
+        setError(error.code === "invalid_credentials" ? "Wrong email or password." : error.message);
         return;
       }
     } else {
@@ -50,9 +50,9 @@ export function AuthForm() {
         setPending(false);
         setError(
           error.code === "user_already_exists"
-            ? "Bu e-posta ile zaten bir hesap var. Giriş yapmayı dene."
+            ? "An account with this email already exists. Try signing in."
             : error.code === "weak_password"
-              ? "Şifre en az 6 karakter olmalı."
+              ? "Password must be at least 6 characters."
               : error.message,
         );
         return;
@@ -73,19 +73,19 @@ export function AuthForm() {
     return (
       <div className="card w-full max-w-sm p-8 text-center">
         <MailCheck className="mx-auto size-10 text-indigo-600" />
-        <h1 className="mt-4 text-lg font-semibold">E-postanı kontrol et</h1>
-        <p className="mt-2 text-sm text-zinc-500">Hesabını doğrulamak için gönderdiğimiz bağlantıya tıkla.</p>
+        <h1 className="mt-4 text-lg font-semibold">Check your email</h1>
+        <p className="mt-2 text-sm text-zinc-500">Click the link we sent you to verify your account.</p>
       </div>
     );
   }
 
   return (
     <div className="card w-full max-w-sm p-6 sm:p-8">
-      <h1 className="text-xl font-semibold tracking-tight">{mode === "signin" ? "Tekrar hoş geldin" : "Hesap oluştur"}</h1>
+      <h1 className="text-xl font-semibold tracking-tight">{mode === "signin" ? "Welcome back" : "Create an account"}</h1>
       <p className="mt-1 text-sm text-zinc-500">
         {seatHint
-          ? `${seatHint} koltuğunu rezerve etmek için ${mode === "signin" ? "giriş yap" : "kaydol"}.`
-          : "Kütüphanede koltuk rezerve etmek için devam et."}
+          ? `${mode === "signin" ? "Sign in" : "Sign up"} to reserve seat ${seatHint}.`
+          : "Continue to reserve a seat in the library."}
       </p>
 
       <div className="mt-6 grid grid-cols-2 rounded-xl bg-zinc-100 p-1 text-sm font-medium">
@@ -102,21 +102,21 @@ export function AuthForm() {
               mode === m ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-700",
             )}
           >
-            {m === "signin" ? "Giriş yap" : "Kaydol"}
+            {m === "signin" ? "Sign in" : "Sign up"}
           </button>
         ))}
       </div>
 
       <form onSubmit={onSubmit} className="mt-5 flex flex-col gap-3.5">
         {mode === "signup" && (
-          <Field label="Ad soyad">
-            <input name="full_name" required autoComplete="name" className="input" placeholder="Ayşe Yılmaz" />
+          <Field label="Full name">
+            <input name="full_name" required autoComplete="name" className="input" placeholder="Jane Doe" />
           </Field>
         )}
-        <Field label="E-posta">
-          <input name="email" type="email" required autoComplete="email" className="input" placeholder="ad.soyad@agu.edu.tr" />
+        <Field label="Email">
+          <input name="email" type="email" required autoComplete="email" className="input" placeholder="name.surname@agu.edu.tr" />
         </Field>
-        <Field label="Şifre">
+        <Field label="Password">
           <input
             name="password"
             type="password"
@@ -124,7 +124,7 @@ export function AuthForm() {
             minLength={6}
             autoComplete={mode === "signin" ? "current-password" : "new-password"}
             className="input"
-            placeholder="En az 6 karakter"
+            placeholder="At least 6 characters"
           />
         </Field>
 
@@ -137,7 +137,7 @@ export function AuthForm() {
 
         <button type="submit" disabled={pending} className="btn-primary mt-1 w-full">
           {pending && <Loader2 className="size-4 animate-spin" />}
-          {mode === "signin" ? "Giriş yap" : "Hesap oluştur"}
+          {mode === "signin" ? "Sign in" : "Create account"}
         </button>
       </form>
     </div>

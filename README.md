@@ -34,6 +34,7 @@ psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 
 
 - Süre 30–180 dk (15 dk adım); uzatma 15/30/60 dk, şu andan itibaren en fazla 3 saat.
 - Kullanıcı başına ve koltuk başına tek aktif rezervasyon (partial unique index).
+- Spam önlemi: yalnızca giriş yapmış kullanıcılar masa alabilir; bir masa alındıktan sonra 15 dk boyunca yeni masa alınamaz (erken bırakılsa bile).
 - Pilot: yalnızca Masa M-03'ün 21–24 numaralı koltukları aktif (`seats.is_active`); diğerleri planda bağlam olarak çizilir.
 - Başkasının koltuğu için bildirim (`report_seat`): **boş görünüyor**, **gürültü**, **diğer** (not ile).
   - İlk “boş” bildirimi → sahibine 30 dk “Buradayım” süresi; yanıt yoksa koltuk boşalır.

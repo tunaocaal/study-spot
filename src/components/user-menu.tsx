@@ -31,13 +31,13 @@ export function UserMenu() {
   if (!user) {
     return (
       <Link href="/login" className="btn-secondary py-1.5!">
-        Giriş yap
+        Sign in
       </Link>
     );
   }
 
   const name = (user.user_metadata?.full_name as string | undefined) || user.email || "";
-  const initial = name.trim().charAt(0).toLocaleUpperCase("tr-TR") || "?";
+  const initial = name.trim().charAt(0).toLocaleUpperCase() || "?";
 
   async function signOut() {
     setOpen(false);
@@ -68,10 +68,10 @@ export function UserMenu() {
           </div>
           <div className="my-1 h-px bg-zinc-100" />
           <MenuLink href="/me" onClick={() => setOpen(false)} icon={<History className="size-4" />}>
-            Rezervasyonlarım
+            My reservations
           </MenuLink>
           <MenuLink href="/qr" onClick={() => setOpen(false)} icon={<QrCode className="size-4" />}>
-            QR etiketleri
+            QR labels
           </MenuLink>
           <div className="my-1 h-px bg-zinc-100" />
           <button
@@ -80,7 +80,7 @@ export function UserMenu() {
             onClick={signOut}
             className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-rose-600 hover:bg-rose-50"
           >
-            <LogOut className="size-4" /> Çıkış yap
+            <LogOut className="size-4" /> Sign out
           </button>
         </div>
       )}

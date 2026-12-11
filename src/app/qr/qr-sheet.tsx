@@ -27,26 +27,26 @@ export function QrSheet() {
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 lg:py-10 print:max-w-none print:p-0">
       <div className="flex flex-wrap items-end justify-between gap-4 print:hidden">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">QR etiketleri</h1>
-          <p className="mt-1 text-sm text-zinc-500">Yazdırıp her koltuğun önüne yapıştır. Okutan kişi doğrudan o koltuğun sayfasına gider.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">QR labels</h1>
+          <p className="mt-1 text-sm text-zinc-500">Print and stick one on each seat. Scanning it opens that seat’s page directly.</p>
         </div>
         <button type="button" onClick={() => window.print()} className="btn-primary">
-          <Printer className="size-4" /> Yazdır
+          <Printer className="size-4" /> Print
         </button>
       </div>
 
       <div className="card mt-6 grid gap-4 p-4 sm:grid-cols-[1fr_auto] print:hidden">
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-zinc-700">Adres (Base URL)</span>
+          <span className="text-sm font-medium text-zinc-700">Base URL</span>
           <input value={base} onChange={(e) => setBase(e.target.value)} className="input font-mono" spellCheck={false} />
           <span className="text-xs text-zinc-500">
-            Telefonla yerel ağda denemek için bilgisayarının LAN IP’sini yaz, ör. <code>http://192.168.1.20:3000</code>
+            To test with a phone on your local network, enter your computer’s LAN IP, e.g. <code>http://192.168.1.20:3000</code>
           </span>
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-zinc-700">Masa</span>
+          <span className="text-sm font-medium text-zinc-700">Table</span>
           <select value={table} onChange={(e) => setTable(e.target.value)} className="input">
-            <option value="all">Tümü</option>
+            <option value="all">All</option>
             {tables.map((t) => (
               <option key={t} value={t}>
                 {t}
@@ -83,15 +83,15 @@ function Label({ seat, url }: { seat: Seat; url: string }) {
       <p className="text-[10px] font-semibold tracking-[0.14em] text-indigo-600 uppercase">StudySpot</p>
       <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{seat.number}</p>
       <p className="text-xs text-zinc-500">
-        Masa {seat.table_id} · {seatSideLabel(seat)}
+        Table {seat.table_id} · {seatSideLabel(seat)}
       </p>
       <div
         className="mt-3 aspect-square w-full max-w-40 [&>svg]:h-full [&>svg]:w-full"
-        aria-label={`${seat.id} için QR kod`}
+        aria-label={`QR code for ${seat.id}`}
         role="img"
         dangerouslySetInnerHTML={{ __html: svg }}
       />
-      <p className="mt-3 text-xs font-medium text-zinc-700">Okut, koltuğu rezerve et</p>
+      <p className="mt-3 text-xs font-medium text-zinc-700">Scan to reserve this seat</p>
       <p className="mt-0.5 max-w-full truncate font-mono text-[10px] text-zinc-400">{url.replace(/^https?:\/\//, "")}</p>
       <p className="mt-2 text-[10px] text-zinc-400">{LIBRARY.name}</p>
     </article>

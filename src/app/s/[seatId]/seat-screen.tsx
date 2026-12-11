@@ -19,10 +19,10 @@ export function SeatScreen() {
     return (
       <div className="card p-8 text-center">
         <QrCode className="mx-auto size-10 text-zinc-300" />
-        <h1 className="mt-4 font-semibold">Koltuk bulunamadı</h1>
-        <p className="mt-1 text-sm text-zinc-500">“{id}” kodlu bir koltuk yok ya da kullanıma kapalı.</p>
+        <h1 className="mt-4 font-semibold">Seat not found</h1>
+        <p className="mt-1 text-sm text-zinc-500">There’s no seat “{id}”, or it isn’t part of the pilot.</p>
         <Link href="/" className="btn-secondary mt-5">
-          Kat planına git
+          Go to the floor plan
         </Link>
       </div>
     );
@@ -32,10 +32,10 @@ export function SeatScreen() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between text-sm">
         <Link href="/" className="inline-flex items-center gap-1.5 text-zinc-500 hover:text-zinc-800">
-          <ArrowLeft className="size-4" /> Tüm koltuklar
+          <ArrowLeft className="size-4" /> All seats
         </Link>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs text-zinc-500 ring-1 ring-zinc-200">
-          <QrCode className="size-3.5" /> QR ile açıldı
+          <QrCode className="size-3.5" /> Opened via QR
         </span>
       </div>
       <div className="card p-5 sm:p-6">
@@ -43,7 +43,7 @@ export function SeatScreen() {
         <SeatPanel seat={seat} />
       </div>
       <Link href={`/?seat=${seat.id}`} className="btn-secondary">
-        <Map className="size-4" /> Haritada gör
+        <Map className="size-4" /> View on map
       </Link>
     </div>
   );
